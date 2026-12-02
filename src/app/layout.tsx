@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,9 +14,28 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "LinkPilot — des backlinks sans y passer tes journées",
-  description:
-    "Connecte ton site, valide 10 emails par semaine, reçois des backlinks. L'autopilote de netlinking qui rédige, relance et vérifie à ta place.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "LinkPilot — l'autopilote de netlinking pour obtenir des backlinks",
+    template: "%s | LinkPilot",
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: SITE_NAME,
+    url: "/",
+    title: "LinkPilot — des backlinks sans y passer tes journées",
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "LinkPilot — des backlinks sans y passer tes journées",
+    description: SITE_DESCRIPTION,
+  },
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
