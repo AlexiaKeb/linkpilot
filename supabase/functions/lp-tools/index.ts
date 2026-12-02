@@ -4,6 +4,8 @@ import {
   analyzeHtml, extractEmails, extractLinks, findLinksTo, isPrivateIp, parseTarget, rankEmails, rootDomain,
   sameSite, stripHtml,
 } from "./lib.ts";
+import { classifyPage, internalHints, isBlockedHost, outboundCandidates, planQueries } from "./agent.ts";
+import type { SiteCtx } from "./agent.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -16,14 +18,14 @@ const json = (data: unknown, status = 200) =>
 const UA = "Mozilla/5.0 (compatible; LinkPilotBot/1.0)";
 const MAX_BYTES = 1_500_000;
 
-// Limite simple par utilisateur (en mémoire, par instance) : 60 requêtes / 10 min.
+// Limite simple par utilisateur (en mémoire, par instance) : 200 requêtes / 10 min (un run d'agent en utilise ~60).
 const hits = new Map<string, number[]>();
 function rateLimited(uid: string) {
   const now = Date.now();
   const arr = (hits.get(uid) ?? []).filter((t) => now - t < 600_000);
   arr.push(now);
   hits.set(uid, arr);
-  return arr.length > 60;
+  return arr.length > 200;
 }
 
 async function assertPublicHost(host: string) {
@@ -154,6 +156,70 @@ async function actionVerifyLink(url: string, domain: string) {
   return { ok: true, status: r.status, found: links.length > 0, links, message: links.length ? "Lien trouvé." : "Aucun lien vers ton site sur cette page." };
 }
 
+// ---------- Agent de prospection ----------
+
+function searchProvider(): "brave" | "none" {
+  return Deno.env.get("BRAVE_API_KEY") ? "brave" : "none";
+}
+
+async function actionAgentSeeds(site: SiteCtx) {
+  const provider = searchProvider();
+  const seeds = (site.competitors ?? []).map((c) => `https://${c}/`).slice(0, 6);
+  return { provider, seeds, queries: provider === "none" ? [] : planQueries(site) };
+}
+
+async function actionAgentSearch(query: string) {
+  const key = Deno.env.get("BRAVE_API_KEY");
+  if (!key) throw new Error("Aucun moteur de recherche configuré");
+  const q = String(query ?? "").slice(0, 300);
+  const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=15&country=fr&search_lang=fr`, {
+    headers: { Accept: "application/json", "X-Subscription-Token": key },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`Le moteur de recherche a répondu ${res.status}`);
+  const data = await res.json();
+  const results = (data?.web?.results ?? []).map((r: { url: string; title: string; description?: string }) => ({ url: r.url, title: r.title, snippet: r.description ?? "" }));
+  return { results: results.filter((r: { url: string }) => { try { return !isBlockedHost(new URL(r.url).hostname); } catch { return false; } }) };
+}
+
+async function actionAgentDiscover(url: string, site: SiteCtx) {
+  const r = await safeFetch(url, { timeoutMs: 7000 });
+  if (r.status >= 400 || !r.html) return { url: r.finalUrl, outbound: [], hints: [] };
+  return { url: r.finalUrl, outbound: outboundCandidates(r.html, r.finalUrl, site), hints: internalHints(r.html, r.finalUrl) };
+}
+
+async function actionAgentQualify(url: string, site: SiteCtx) {
+  const r = await safeFetch(url, { timeoutMs: 8000 });
+  if (r.status >= 400 || !r.html) return { skip: true, why: `page inaccessible (${r.status})`, url: r.finalUrl };
+  const v = classifyPage(r.html, r.finalUrl, site);
+  if (v.skip) return { ...v, url: r.finalUrl };
+
+  // Sur une page de ressources, on cherche des liens morts : c'est l'angle le plus efficace.
+  if (v.type === "resource_page" || v.type === "competitor_gap") {
+    const pageHost = new URL(r.finalUrl).hostname;
+    const checks = await mapPool(v.externalSample.slice(0, 20), 8, async (l) => {
+      try {
+        if (isBlockedHost(new URL(l.href).hostname)) return null;
+        let x = await safeFetch(l.href, { method: "HEAD", timeoutMs: 5000, body: false });
+        if ([403, 405, 501].includes(x.status)) x = await safeFetch(l.href, { method: "GET", timeoutMs: 5000, body: false });
+        return x.status === 404 || x.status === 410 ? { url: l.href, status: x.status } : null;
+      } catch (e) {
+        return /DNS|introuvable/i.test(String((e as Error).message)) && !sameSite(new URL(l.href).hostname, pageHost) ? { url: l.href, status: 0 } : null;
+      }
+    });
+    const dead = checks.filter(Boolean) as { url: string; status: number }[];
+    if (dead.length && v.type === "resource_page") {
+      return {
+        skip: false, type: "broken_link", url: r.finalUrl, title: v.title, relevance: v.relevance,
+        score: Math.min(100, v.score + 10),
+        reason: `${dead.length} lien${dead.length > 1 ? "s" : ""} cassé${dead.length > 1 ? "s" : ""} sur cette page, par exemple ${dead[0].url}`,
+      };
+    }
+    if (dead.length) v.reason += ` · ${dead.length} lien(s) cassé(s) en plus`;
+  }
+  return { skip: false, type: v.type, url: r.finalUrl, title: v.title, score: v.score, reason: v.reason, relevance: v.relevance };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -170,6 +236,10 @@ Deno.serve(async (req) => {
       case "broken-links": return json(await actionBrokenLinks(body.url));
       case "find-contacts": return json(await actionContacts(body.domain));
       case "verify-link": return json(await actionVerifyLink(body.url, body.domain));
+      case "agent-seeds": return json(await actionAgentSeeds(body.site));
+      case "agent-search": return json(await actionAgentSearch(body.query));
+      case "agent-discover": return json(await actionAgentDiscover(body.url, body.site));
+      case "agent-qualify": return json(await actionAgentQualify(body.url, body.site));
       default: return json({ error: "Action inconnue" }, 400);
     }
   } catch (e) {

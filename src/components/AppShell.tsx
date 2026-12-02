@@ -29,6 +29,7 @@ export function useApp(): Ctx {
 
 const NAV = [
   { href: "/app/", label: "Vue d'ensemble", icon: "home" },
+  { href: "/app/agent/", label: "Agent de prospection", icon: "spark" },
   { href: "/app/sites/", label: "Mes sites", icon: "globe" },
   { href: "/app/opportunities/", label: "Opportunités", icon: "target" },
   { href: "/app/inbox/", label: "Boîte d'approbation", icon: "mail", badge: true },

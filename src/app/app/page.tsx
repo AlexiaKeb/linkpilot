@@ -98,6 +98,17 @@ export default function Overview() {
     <>
       <PageHeader title={site?.domain ?? "Vue d'ensemble"} subtitle="Ton avancement de netlinking en un coup d'œil." />
 
+      <Link
+        href="/app/agent/"
+        className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 p-5 text-white shadow-sm transition-opacity hover:opacity-95"
+      >
+        <div>
+          <p className="text-lg font-bold">Agent de prospection</p>
+          <p className="text-sm text-indigo-100">Il explore ta niche, trouve les sites qui peuvent te lier et prépare les emails. Tu valides.</p>
+        </div>
+        <span className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Lancer l&apos;agent →</span>
+      </Link>
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Opportunités" value={loading ? "…" : opps.length} hint={`${count("new")} à traiter`} />
         <Stat label="À valider" value={pendingCount} tone={pendingCount > 0 ? "warn" : "default"} hint="emails dans ta boîte" />

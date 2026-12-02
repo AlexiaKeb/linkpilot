@@ -7,7 +7,7 @@ import { daysFromNow, domainOf, normalizeUrl, scoreFor } from "./types";
 
 export async function insertOpportunity(
   siteId: string,
-  p: { type: OppType; url: string; title?: string; reason?: string; contact_email?: string | null },
+  p: { type: OppType; url: string; title?: string; reason?: string; contact_email?: string | null; score?: number },
 ): Promise<"ok" | "duplicate" | string> {
   const url = normalizeUrl(p.url);
   let domain: string;
@@ -24,7 +24,7 @@ export async function insertOpportunity(
     title: p.title?.trim() || null,
     reason: p.reason?.trim() || null,
     contact_email: p.contact_email || null,
-    score: scoreFor(p.type, !!p.contact_email),
+    score: p.score ?? scoreFor(p.type, !!p.contact_email),
   });
   if (!error) return "ok";
   return error.code === "23505" ? "duplicate" : error.message;
@@ -46,7 +46,8 @@ export async function findContact(opp: Opportunity): Promise<{ email: string | n
   const r = await callTool<ContactsResult>("find-contacts", { domain: opp.target_domain });
   const best = r.contacts.find((c) => c.sameDomain && c.score >= 35) ?? r.contacts[0];
   if (best) {
-    await supabase.from("opportunities").update({ contact_email: best.email, score: scoreFor(opp.type, true) }).eq("id", opp.id);
+    // Un contact trouvé augmente les chances de +10, sans écraser le score déjà calculé.
+    await supabase.from("opportunities").update({ contact_email: best.email, score: Math.min(100, opp.score + 10) }).eq("id", opp.id);
     return { email: best.email, message: `${best.email} (${best.kind})` };
   }
   return {

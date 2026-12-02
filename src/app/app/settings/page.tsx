@@ -40,6 +40,20 @@ export default function SettingsPage() {
         </form>
       </Card>
 
+      <Card className="mt-6 max-w-2xl">
+        <h2 className="text-base font-semibold">Recherche web de l&apos;agent (optionnel)</h2>
+        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          Par défaut, l&apos;agent est 100 % gratuit : il explore ta niche à partir de tes concurrents. Pour qu&apos;il cherche aussi directement sur le web (mentions de ta marque sans lien, pages qui citent tes concurrents, articles invités), tu peux brancher le moteur de recherche Brave.
+        </p>
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-zinc-600 dark:text-zinc-400">
+          <li>Crée un compte sur api-dashboard.search.brave.com et génère une clé d&apos;API.</li>
+          <li>Dans Supabase : Edge Functions → Secrets, ajoute un secret nommé <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">BRAVE_API_KEY</code> avec ta clé.</li>
+        </ol>
+        <p className="mt-3 text-xs text-zinc-500">
+          À savoir : Brave n&apos;a plus de forfait gratuit sans carte. Il offre 5 $ de crédit par mois (environ 1 000 recherches), mais demande une carte bancaire pour activer le compte. Un lancement de l&apos;agent consomme environ 8 recherches. Ce n&apos;est pas nécessaire pour commencer.
+        </p>
+      </Card>
+
       <div className="mt-6 max-w-2xl">
         <Notice kind="info">
           <p className="font-semibold">Comment partent les emails ?</p>
