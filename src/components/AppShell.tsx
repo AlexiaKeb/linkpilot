@@ -28,13 +28,13 @@ export function useApp(): Ctx {
 }
 
 const NAV = [
-  { href: "/app/", label: "Vue d'ensemble", icon: "home" },
-  { href: "/app/agent/", label: "Agent de prospection", icon: "spark" },
+  { href: "/app/", label: "Accueil", icon: "home" },
+  { href: "/app/agent/", label: "Trouver des backlinks", icon: "spark" },
   { href: "/app/sites/", label: "Mes sites", icon: "globe" },
-  { href: "/app/opportunities/", label: "Opportunités", icon: "target" },
-  { href: "/app/inbox/", label: "Boîte d'approbation", icon: "mail", badge: true },
-  { href: "/app/tools/", label: "Outils", icon: "tool" },
-  { href: "/app/links/", label: "Liens obtenus", icon: "link" },
+  { href: "/app/opportunities/", label: "Sites trouvés", icon: "target" },
+  { href: "/app/inbox/", label: "Emails à valider", icon: "mail", badge: true },
+  { href: "/app/tools/", label: "Outils manuels", icon: "tool" },
+  { href: "/app/links/", label: "Mes liens", icon: "link" },
   { href: "/app/settings/", label: "Réglages", icon: "sliders" },
 ];
 

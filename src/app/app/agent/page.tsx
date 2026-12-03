@@ -7,7 +7,8 @@ import { callTool } from "@/lib/api";
 import { useApp } from "@/components/AppShell";
 import { Badge, Button, Card, EmptyState, LinkButton, Notice, PageHeader } from "@/components/ui";
 import { findContact, insertOpportunity, prepareDraft } from "@/lib/opps";
-import { OPP_TYPES } from "@/lib/types";
+import { OPP_TYPES, domainOf } from "@/lib/types";
+import { inputCls } from "@/components/ui";
 import type { OppType, Opportunity } from "@/lib/types";
 
 type SiteCtx = { domain: string; name: string | null; niche: string | null; keywords: string[]; competitors: string[] };
@@ -44,7 +45,8 @@ const hostOf = (u: string) => {
 };
 
 export default function AgentPage() {
-  const { site, profile, refreshPending } = useApp();
+  const { site, profile, refreshPending, reloadSites } = useApp();
+  const [compInput, setCompInput] = useState("");
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<LogLine[]>([]);
   const [found, setFound] = useState<Found[]>([]);
@@ -64,9 +66,11 @@ export default function AgentPage() {
     return <EmptyState title="Ajoute d'abord un site" text="L'agent prospecte pour ton site actif." action={<LinkButton href="/app/sites/">Ajouter mon site</LinkButton>} />;
   }
   const s = site;
-  const ctx: SiteCtx = { domain: s.domain, name: s.name, niche: s.niche, keywords: s.keywords, competitors: s.competitors };
+  const typed = compInput.split(/[\s,;]+/).map((x) => domainOf(x)).filter((x) => x && x.includes("."));
+  const allComp = [...new Set([...s.competitors, ...typed])];
+  let ctx: SiteCtx = { domain: s.domain, name: s.name, niche: s.niche, keywords: s.keywords, competitors: allComp };
   const analyzed = !!s.description || s.keywords.length > 0;
-  const hasCompetitors = s.competitors.length > 0;
+  const hasCompetitors = allComp.length > 0;
   const seenKey = `lp_seen_${s.id}`;
 
   const say = (text: string, kind: LogLine["kind"] = "step") => setLog((l) => [...l, { text, kind }]);
@@ -94,6 +98,23 @@ export default function AgentPage() {
     setSummary(null);
     setError(null);
     try {
+      // Étape 0 : tout se prépare tout seul (analyse du site, enregistrement des sites saisis)
+      if (!analyzed) {
+        say("J'analyse ton site pour comprendre ton activité…");
+        try {
+          const r = await callTool<{ siteName?: string; description?: string; keywords: string[] }>("analyze", { url: `https://${s.domain}` });
+          const patch = { name: s.name || r.siteName || null, description: s.description || r.description || null, niche: s.niche || r.keywords.slice(0, 3).join(", ") || null, keywords: r.keywords };
+          await supabase.from("sites").update(patch).eq("id", s.id);
+          ctx = { ...ctx, ...patch, name: patch.name, niche: patch.niche, keywords: patch.keywords };
+        } catch (e) {
+          say(`Analyse du site impossible (${(e as Error).message}), je continue avec ce que je sais.`, "warn");
+        }
+      }
+      if (typed.length) {
+        await supabase.from("sites").update({ competitors: allComp }).eq("id", s.id);
+        setCompInput("");
+      }
+      await reloadSites();
       const { data: existing } = await supabase.from("opportunities").select("target_domain").eq("site_id", s.id);
       const known = new Set<string>((existing ?? []).map((e: { target_domain: string }) => e.target_domain));
       const seen = readSeen();
@@ -142,7 +163,7 @@ export default function AgentPage() {
         });
         say(`${cand.size} sites candidats repérés autour de tes concurrents.`, "ok");
       } else {
-        say("Aucun concurrent renseigné : l'exploration automatique est limitée. Ajoute 2 ou 3 concurrents pour de bien meilleurs résultats.", "warn");
+        say("Je n'ai aucun site de ta niche pour démarrer. Indique-en un ci-dessus.", "warn");
       }
 
       // 2) Recherche web (si un moteur est configuré)
@@ -164,7 +185,7 @@ export default function AgentPage() {
 
       const ranked = [...cand.values()].sort((a, b) => b.weight - a.weight).slice(0, MAX_QUALIFY);
       if (ranked.length === 0) {
-        say("Je n'ai trouvé aucun nouveau site à analyser. Ajoute des concurrents ou active la recherche web.", "warn");
+        say("Je n'ai trouvé aucun nouveau site à analyser. Indique d'autres sites de ta niche et relance.", "warn");
         setSummary({ found: 0, contacts: 0, drafts: 0, scanned: 0 });
         setRunning(false);
         return;
@@ -235,49 +256,33 @@ export default function AgentPage() {
   return (
     <>
       <PageHeader
-        title="Agent de prospection"
-        subtitle="L'agent explore ta niche, repère les sites qui peuvent te lier, trouve les bons contacts et prépare les emails. Toi, tu valides."
-        action={
-          running ? (
-            <Button variant="secondary" onClick={() => (stop.current = true)}>
-              Arrêter
-            </Button>
-          ) : (
-            <Button onClick={run} disabled={!analyzed && !hasCompetitors}>
-              Lancer l&apos;agent
-            </Button>
-          )
-        }
+        title="Trouver des backlinks"
+        subtitle="Un seul bouton : l'agent cherche les sites qui peuvent te faire un lien, trouve le contact et écrit l'email. Toi, tu relis et tu envoies."
       />
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {[
-          { ok: analyzed, label: "Site analysé", hint: "Niche et mots-clés connus", href: "/app/sites/", cta: "Analyser" },
-          { ok: hasCompetitors, label: `${s.competitors.length} concurrent${s.competitors.length > 1 ? "s" : ""} renseigné${s.competitors.length > 1 ? "s" : ""}`, hint: "Point de départ de l'exploration", href: "/app/sites/", cta: "Ajouter" },
-          { ok: provider === "brave", label: provider === "brave" ? "Recherche web activée" : "Recherche web en option", hint: provider === "brave" ? "L'agent cherche aussi sur le web" : "Mode gratuit : exploration par concurrents", href: "/app/settings/", cta: "Configurer" },
-        ].map((c) => (
-          <Card key={c.label} className="!p-4">
-            <div className="flex items-start gap-3">
-              <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${c.ok ? "bg-emerald-500 text-white" : "bg-zinc-200 text-zinc-500 dark:bg-zinc-800"}`}>{c.ok ? "✓" : "·"}</span>
-              <div>
-                <p className="text-sm font-semibold">{c.label}</p>
-                <p className="text-xs text-zinc-500">{c.hint}</p>
-                {!c.ok && (
-                  <Link href={c.href} className="mt-1 inline-block text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
-                    {c.cta} →
-                  </Link>
-                )}
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      {!analyzed && !hasCompetitors && (
-        <div className="mt-4">
-          <Notice kind="info">Pour démarrer, analyse ton site et ajoute 2 ou 3 concurrents dans « Mes sites » : c&apos;est ce qui permet à l&apos;agent de savoir où chercher.</Notice>
+      <Card className="border-indigo-200 bg-indigo-50/50 dark:border-indigo-900 dark:bg-indigo-950/30">
+        <p className="text-sm font-semibold">Pour {s.domain}</p>
+        <label htmlFor="comp" className="mt-3 block text-sm text-zinc-700 dark:text-zinc-300">
+          {hasCompetitors ? "Sites de ta niche déjà connus de l'agent :" : "Donne 1 à 3 sites de ta niche (concurrents, ou sites que tu admires). C'est le seul renseignement demandé."}
+        </label>
+        {s.competitors.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {s.competitors.map((c) => (
+              <span key={c} className="rounded-full bg-white px-2.5 py-1 text-xs text-zinc-700 ring-1 ring-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-zinc-700">{c}</span>
+            ))}
+          </div>
+        )}
+        <input id="comp" value={compInput} onChange={(e) => setCompInput(e.target.value)} placeholder="ex : concurrent1.fr, concurrent2.com" className={`${inputCls} mt-2`} disabled={running} />
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {running ? (
+            <Button variant="secondary" onClick={() => (stop.current = true)}>Arrêter</Button>
+          ) : (
+            <Button onClick={run} disabled={!hasCompetitors && provider !== "brave"}>Lancer la recherche</Button>
+          )}
+          <span className="text-xs text-zinc-500">Durée : 1 à 3 minutes. Aucun email n&apos;est envoyé sans toi.</span>
         </div>
-      )}
+      </Card>
+
       {error && (
         <div className="mt-4">
           <Notice kind="error">{error}</Notice>

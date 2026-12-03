@@ -77,12 +77,9 @@ export default function Overview() {
   const toPrepare = opps.filter((o) => o.status === "new").length;
 
   const steps = [
-    { done: sites.length > 0, label: "Ajouter mon site", href: "/app/sites/" },
-    { done: !!site?.description, label: "Analyser mon site (SEO + mots-clés)", href: "/app/sites/" },
-    { done: !!profile.name.trim(), label: "Renseigner mon nom pour signer les emails", href: "/app/settings/" },
-    { done: opps.length > 0, label: "Ajouter mes premières opportunités", href: "/app/tools/" },
-    { done: opps.some((o) => o.status !== "new" && o.status !== "rejected"), label: "Préparer mon premier email", href: "/app/opportunities/" },
-    { done: links > 0, label: "Obtenir mon premier lien", href: "/app/links/" },
+    { done: sites.length > 0, label: "1. Ajouter mon site", href: "/app/sites/" },
+    { done: opps.length > 0, label: "2. Lancer la recherche : l'agent trouve les sites et écrit les emails", href: "/app/agent/" },
+    { done: opps.some((o) => ["sent", "replied", "won"].includes(o.status)), label: "3. Relire et envoyer mes premiers emails", href: "/app/inbox/" },
   ];
   const doneCount = steps.filter((s) => s.done).length;
 
@@ -90,7 +87,7 @@ export default function Overview() {
   if (pendingCount > 0) actions.push({ text: `${pendingCount} email${pendingCount > 1 ? "s" : ""} à valider`, href: "/app/inbox/", cta: "Ouvrir la boîte" });
   if (toPrepare > 0) actions.push({ text: `${toPrepare} opportunité${toPrepare > 1 ? "s" : ""} sans email préparé`, href: "/app/opportunities/", cta: "Préparer" });
   if (noContact > 0) actions.push({ text: `${noContact} opportunité${noContact > 1 ? "s" : ""} sans adresse de contact`, href: "/app/opportunities/", cta: "Trouver les contacts" });
-  if (opps.length === 0) actions.push({ text: "Trouve tes premières opportunités avec les outils", href: "/app/tools/", cta: "Voir les outils" });
+  if (opps.length === 0) actions.push({ text: "Lance la recherche pour trouver tes premiers sites", href: "/app/agent/", cta: "Lancer" });
 
   const max = Math.max(1, ...STATUSES.map(count));
 
@@ -103,14 +100,14 @@ export default function Overview() {
         className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 p-5 text-white shadow-sm transition-opacity hover:opacity-95"
       >
         <div>
-          <p className="text-lg font-bold">Agent de prospection</p>
-          <p className="text-sm text-indigo-100">Il explore ta niche, trouve les sites qui peuvent te lier et prépare les emails. Tu valides.</p>
+          <p className="text-lg font-bold">Trouver des backlinks</p>
+          <p className="text-sm text-indigo-100">Un bouton : l&apos;agent trouve les sites, les contacts et écrit les emails. Tu relis et tu envoies.</p>
         </div>
-        <span className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Lancer l&apos;agent →</span>
+        <span className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Lancer la recherche →</span>
       </Link>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Opportunités" value={loading ? "…" : opps.length} hint={`${count("new")} à traiter`} />
+        <Stat label="Sites trouvés" value={loading ? "…" : opps.length} hint={`${count("new")} à traiter`} />
         <Stat label="À valider" value={pendingCount} tone={pendingCount > 0 ? "warn" : "default"} hint="emails dans ta boîte" />
         <Stat label="Taux de réponse" value={contacted ? `${replyRate}%` : "—"} hint={`${contacted} contacté${contacted > 1 ? "s" : ""}`} />
         <Stat label="Liens obtenus" value={links} tone={links > 0 ? "good" : "default"} hint="en ligne et vérifiés" />
@@ -158,7 +155,7 @@ export default function Overview() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">Pour démarrer</h2>
+            <h2 className="text-base font-semibold">Comment ça marche</h2>
             <span className="text-sm text-zinc-500">
               {doneCount}/{steps.length}
             </span>
