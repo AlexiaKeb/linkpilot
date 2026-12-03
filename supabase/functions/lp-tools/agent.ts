@@ -43,16 +43,21 @@ export function siteTerms(site: SiteCtx): string[] {
   return [...new Set(raw.map(norm).filter((s) => s.length >= 4))].slice(0, 14);
 }
 
-/** Proximité thématique entre une page et le site (0 à 1). */
+const GENERIC_TERMS = new Set(["ecommerce", "e-commerce", "formation", "coaching", "consultant", "conseil", "agence", "marketing", "business", "entreprise", "digital", "site", "boutique", "services", "online", "france"].map(norm));
+
+/** Proximité thématique entre une page et le site (0 à 1). Les mots génériques seuls ne suffisent jamais. */
 export function relevance(text: string, title: string, site: SiteCtx): number {
   const terms = siteTerms(site);
   if (!terms.length) return 0.5;
   const t = norm(text), ti = norm(title);
-  let hit = 0, tHit = 0;
+  let hit = 0, tHit = 0, specific = 0;
   for (const w of terms) {
-    if (t.includes(w)) hit++;
-    if (ti.includes(w)) tHit++;
+    const generic = GENERIC_TERMS.has(w);
+    if (t.includes(w)) { hit += generic ? 0.4 : 1; if (!generic) specific++; }
+    if (ti.includes(w) && !generic) tHit++;
   }
+  // Il faut au moins 2 termes précis de la niche dans la page, sinon thématique trop éloignée.
+  if (specific < 2) return Math.min(0.2, hit * 0.1);
   return Math.min(1, (hit / Math.min(terms.length, 8)) * 0.8 + (tHit > 0 ? 0.3 : 0));
 }
 
@@ -74,7 +79,7 @@ export function classifyPage(html: string, url: string, site: SiteCtx): Verdict 
   if (words < 120) return { skip: true, why: "page trop courte" };
 
   const rel = relevance(text, title, site);
-  if (rel < 0.25) return { skip: true, why: "thématique trop éloignée" };
+  if (rel < 0.3) return { skip: true, why: "thématique trop éloignée" };
 
   const links = extractLinks(html, url);
   const ext = links.filter((l) => {

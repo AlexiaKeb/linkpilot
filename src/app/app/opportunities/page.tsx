@@ -213,9 +213,9 @@ export default function OpportunitiesPage() {
         {shown.map((o) => (
           <Card key={o.id} className="!p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
+              <div className="w-full min-w-0 sm:w-auto sm:flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <a href={o.target_url} target="_blank" rel="noopener noreferrer" className="truncate text-base font-semibold hover:underline">
+                  <a href={o.target_url} target="_blank" rel="noopener noreferrer" className="break-all text-base font-semibold hover:underline">
                     {o.target_domain}
                   </a>
                   <Badge className={OPP_TYPES[o.type].style}>{OPP_TYPES[o.type].label}</Badge>
@@ -234,7 +234,7 @@ export default function OpportunitiesPage() {
                 {notes[o.id] && <p className="mt-1 text-xs text-indigo-700 dark:text-indigo-300">{notes[o.id]}</p>}
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
                 {!o.contact_email && ["new", "drafted"].includes(o.status) && (
                   <Button size="sm" variant="secondary" loading={busy[o.id]} onClick={() => contact(o)}>
                     Trouver le contact
