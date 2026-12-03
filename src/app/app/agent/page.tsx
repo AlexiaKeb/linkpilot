@@ -195,12 +195,14 @@ export default function AgentPage() {
       say(`J'analyse ${ranked.length} sites : pertinence, angle de lien, liens cassés…`);
       const good: Found[] = [];
       let scanned = 0;
+      const whys = new Map<string, number>();
       await pool(ranked, 3, async (c) => {
         if (stop.current) return;
         try {
           const v = await callTool<Qualified>("agent-qualify", { url: c.url, site: ctx });
           scanned++;
           seen.add(hostOf(c.url));
+          if (v.skip) whys.set(v.why, (whys.get(v.why) ?? 0) + 1);
           if (!v.skip) {
             const f: Found = { type: v.type, url: v.url, title: v.title, score: v.score, reason: v.reason };
             good.push(f);
@@ -212,6 +214,7 @@ export default function AgentPage() {
         }
       });
       writeSeen(seen);
+      if (whys.size) say("Sites écartés : " + [...whys.entries()].map(([w, n]) => `${n} × ${w}`).join(", ") + ".", "warn");
       say(`${good.length} opportunité${good.length > 1 ? "s" : ""} qualifiée${good.length > 1 ? "s" : ""} sur ${scanned} sites analysés.`, "ok");
 
       // 4) Enregistrement

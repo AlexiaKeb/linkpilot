@@ -111,6 +111,7 @@ export function classifyPage(html: string, url: string, site: SiteCtx): Verdict 
   else if (citedComps.length) { type = "competitor_gap"; reason = `Cite ${citedComps.slice(0, 2).join(", ")} sans te citer`; }
   else if (resourceLike || (ext.length >= 15 && rel >= 0.5)) { type = "resource_page"; reason = `Page de ressources (${ext.length} liens externes) sur une thématique proche`; }
   else if (guest) { type = "guest_post"; reason = "Accepte les articles invités sur une thématique proche"; }
+  else if (rel >= 0.5) { type = "guest_post"; reason = "Site très proche de ta niche : à contacter pour proposer un article, une interview ou un échange de ressources"; }
   if (!type) return { skip: true, why: "pas d'angle de lien clair" };
 
   return {
