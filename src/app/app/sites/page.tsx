@@ -23,6 +23,26 @@ export default function SitesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [audit, setAudit] = useState<{ siteId: string; result: AuditResult } | null>(null);
   const [competitorInput, setCompetitorInput] = useState("");
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editDomain, setEditDomain] = useState("");
+
+  async function saveDomain(s: Site) {
+    const d = domainOf(editDomain);
+    if (!d.includes(".")) {
+      setError("Entre un domaine valide, par exemple monsite.com");
+      return;
+    }
+    if (d !== s.domain) {
+      const { error } = await supabase.from("sites").update({ domain: d, name: null, description: null, keywords: [] }).eq("id", s.id);
+      if (error) {
+        setError(error.code === "23505" ? "Ce site est déjà ajouté." : error.message);
+        return;
+      }
+      await reloadSites();
+    }
+    setError(null);
+    setEditId(null);
+  }
 
   async function addSite(e: React.FormEvent) {
     e.preventDefault();
@@ -114,17 +134,41 @@ export default function SitesPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-semibold">{s.domain}</h2>
+                  {editId === s.id ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        saveDomain(s);
+                      }}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <input autoFocus value={editDomain} onChange={(e) => setEditDomain(e.target.value)} aria-label="Domaine du site" className={`${inputCls} !w-56`} />
+                      <Button type="submit" size="sm">Enregistrer</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setEditId(null)}>Annuler</Button>
+                    </form>
+                  ) : (
+                    <h2 className="break-all text-lg font-semibold">{s.domain}</h2>
+                  )}
                   {site?.id === s.id && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">Actif</span>}
                 </div>
                 <p className="text-sm text-zinc-500">{s.name || "Nom du site non défini"}</p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {site?.id !== s.id && (
                   <Button variant="secondary" size="sm" onClick={() => setSiteId(s.id)}>
                     Choisir
                   </Button>
                 )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setEditId(s.id);
+                    setEditDomain(s.domain);
+                  }}
+                >
+                  Modifier
+                </Button>
                 <Button size="sm" loading={busyId === s.id} onClick={() => analyze(s)}>
                   {s.description ? "Relancer l'analyse" : "Analyser le site"}
                 </Button>
