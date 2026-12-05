@@ -157,20 +157,19 @@ export function internalHints(html: string, url: string): string[] {
   return out;
 }
 
-/** Requêtes de recherche que l'agent lance quand un moteur de recherche est configuré. */
+/** Requêtes de recherche : les pages qui citent les concurrents sont la meilleure piste (elles peuvent te citer aussi). */
 export function planQueries(site: SiteCtx): string[] {
   const brand = (site.name || site.domain.split(".")[0]).trim();
   const kws = (site.keywords ?? []).slice(0, 4);
   const niche = (site.niche || kws.slice(0, 2).join(" ")).trim();
   const q: string[] = [];
+  for (const c of (site.competitors ?? []).slice(0, 5)) q.push(`"${c}" -site:${c}`);
   q.push(`"${brand}" -site:${site.domain}`);
   if (niche) {
     q.push(`${niche} ressources utiles liens`);
-    q.push(`meilleurs sites ${niche}`);
-    q.push(`${niche} "écrire pour nous" OR "article invité"`);
-    q.push(`intitle:ressources ${niche}`);
+    q.push(`meilleurs blogs ${niche}`);
+    q.push(`${niche} "écrire pour nous" OR "article invité" OR "devenir contributeur"`);
   }
-  if (kws.length >= 2) q.push(`${kws[0]} ${kws[1]} blog guide`);
-  for (const c of (site.competitors ?? []).slice(0, 3)) q.push(`"${c}" -site:${c}`);
-  return [...new Set(q)].slice(0, 9);
+  for (const k of kws.slice(0, 2)) q.push(`${k} "ressources" OR "outils recommandés" OR "à lire"`);
+  return [...new Set(q)].slice(0, 12);
 }

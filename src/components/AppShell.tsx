@@ -38,6 +38,17 @@ const NAV = [
   { href: "/app/settings/", label: "Réglages", icon: "sliders" },
 ];
 
+function Logo() {
+  return (
+    <Link href="/app/" className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-white">
+      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 shadow-lg shadow-indigo-500/30">
+        <Icon name="spark" className="h-4 w-4" />
+      </span>
+      LinkPilot
+    </Link>
+  );
+}
+
 function readLocal<T>(key: string, fallback: T): T {
   try {
     const v = localStorage.getItem(key);
@@ -150,16 +161,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             key={n.href}
             href={n.href}
             onClick={() => setMenuOpen(false)}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-              active
-                ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-                : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+              active ? "bg-white/10 text-white shadow-inner" : "text-zinc-400 hover:bg-white/5 hover:text-white"
             }`}
           >
             <Icon name={n.icon} className="h-[18px] w-[18px]" />
             <span className="flex-1">{n.label}</span>
             {n.badge && pendingCount > 0 && (
-              <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-bold text-white">{pendingCount}</span>
+              <span className="rounded-full bg-fuchsia-500 px-2 py-0.5 text-xs font-bold text-white">{pendingCount}</span>
             )}
           </Link>
         );
@@ -169,14 +178,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const siteSelect = sites.length > 0 && (
     <div>
-      <label htmlFor="site-select" className="mb-1 block text-xs font-medium uppercase tracking-wide text-zinc-500">
+      <label htmlFor="site-select" className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-zinc-500">
         Site actif
       </label>
       <select
         id="site-select"
         value={site?.id ?? ""}
         onChange={(e) => value.setSiteId(e.target.value)}
-        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+        className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-400/40 [&>option]:text-zinc-900"
       >
         {sites.map((s) => (
           <option key={s.id} value={s.id}>
@@ -191,42 +200,40 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <AppCtx.Provider value={value}>
       <div className="flex min-h-screen flex-1 flex-col bg-zinc-50 text-zinc-900 md:flex-row dark:bg-zinc-950 dark:text-zinc-50">
         {/* Barre mobile */}
-        <div className="flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-3 md:hidden dark:border-zinc-800 dark:bg-zinc-900">
-          <Link href="/app/" className="text-lg font-bold">
-            LinkPilot
-          </Link>
-          <button onClick={() => setMenuOpen((o) => !o)} aria-label="Menu" aria-expanded={menuOpen} className="rounded-lg p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+        <div className="flex items-center justify-between bg-zinc-950 px-4 py-3 text-white md:hidden">
+          <Logo />
+          <button onClick={() => setMenuOpen((o) => !o)} aria-label="Menu" aria-expanded={menuOpen} className="rounded-lg p-2 hover:bg-white/10">
             <Icon name={menuOpen ? "x" : "menu"} />
           </button>
         </div>
         {menuOpen && (
-          <div className="space-y-4 border-b border-zinc-200 bg-white p-4 md:hidden dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="space-y-4 bg-zinc-950 p-4 md:hidden">
             {siteSelect}
             {nav}
           </div>
         )}
 
         {/* Barre latérale */}
-        <aside className="hidden w-64 shrink-0 flex-col gap-6 border-r border-zinc-200 bg-white p-4 md:flex dark:border-zinc-800 dark:bg-zinc-900">
-          <Link href="/app/" className="px-3 pt-2 text-xl font-bold tracking-tight">
-            LinkPilot
-          </Link>
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 bg-zinc-950 p-4 text-white md:flex">
+          <div className="px-2 pt-2">
+            <Logo />
+          </div>
           {siteSelect}
           {nav}
-          <div className="mt-auto space-y-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+          <div className="mt-auto space-y-2 border-t border-white/10 pt-4">
             <p className="truncate px-3 text-xs text-zinc-500" title={email}>
               {email}
             </p>
             <button
               onClick={signOut}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-zinc-400 hover:bg-white/5 hover:text-white"
             >
               <Icon name="logout" className="h-[18px] w-[18px]" /> Déconnexion
             </button>
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-10">
+        <main className="min-w-0 flex-1 bg-gradient-to-b from-indigo-50/60 to-zinc-50 p-4 sm:p-6 lg:p-10 dark:from-zinc-950 dark:to-zinc-950">
           <div className="mx-auto max-w-5xl">{children}</div>
         </main>
       </div>

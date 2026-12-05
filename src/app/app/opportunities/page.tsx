@@ -24,6 +24,7 @@ export default function OpportunitiesPage() {
   const [reason, setReason] = useState("");
   const [csv, setCsv] = useState("");
   const [showCsv, setShowCsv] = useState(false);
+  const [bulk, setBulk] = useState<{ done: number; total: number; ready: number } | null>(null);
 
   const load = useCallback(async () => {
     if (!site) return;
@@ -136,6 +137,37 @@ export default function OpportunitiesPage() {
     refreshPending();
   }
 
+  async function prepareAll() {
+    if (!site) return;
+    const todo = opps.filter((o) => o.status === "new").slice(0, 40);
+    if (!todo.length) return;
+    let done = 0;
+    let ready = 0;
+    setBulk({ done, total: todo.length, ready });
+    let i = 0;
+    await Promise.all(
+      Array.from({ length: 2 }, async () => {
+        while (i < todo.length) {
+          const o = todo[i++];
+          try {
+            let email = o.contact_email;
+            if (!email) email = (await findContact(o)).email;
+            if (email && (await prepareDraft({ ...o, contact_email: email }, site, profile)) === "ok") ready++;
+          } catch {
+            /* contact introuvable : l'opportunité reste dans la liste */
+          }
+          done++;
+          setBulk({ done, total: todo.length, ready });
+        }
+      }),
+    );
+    setMsg({ kind: "success", text: `${ready} email${ready > 1 ? "s" : ""} prêt${ready > 1 ? "s" : ""} à valider sur ${todo.length} sites traités.` });
+    setBulk(null);
+    await load();
+    await refreshPending();
+  }
+
+  const newCount = opps.filter((o) => o.status === "new").length;
   const shown = filter === "all" ? opps : opps.filter((o) => o.status === filter);
   const counts = (s: OppStatus) => opps.filter((o) => o.status === s).length;
 
@@ -184,6 +216,20 @@ export default function OpportunitiesPage() {
         <div className="mt-4">
           <Notice kind={msg.kind}>{msg.text}</Notice>
         </div>
+      )}
+
+      {newCount > 0 && (
+        <Card className="mt-4 !p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold">{newCount} site{newCount > 1 ? "s" : ""} sans email préparé</p>
+              <p className="text-xs text-zinc-500">En un clic : l&apos;agent trouve le contact de chaque site et rédige l&apos;email. Tu relis ensuite dans « Emails à valider ».</p>
+            </div>
+            <Button onClick={prepareAll} loading={!!bulk}>
+              {bulk ? `${bulk.done}/${bulk.total} traités…` : "Préparer tous les emails"}
+            </Button>
+          </div>
+        </Card>
       )}
 
       <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Filtrer par statut">

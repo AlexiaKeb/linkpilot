@@ -158,28 +158,51 @@ async function actionVerifyLink(url: string, domain: string) {
 
 // ---------- Agent de prospection ----------
 
-function searchProvider(): "brave" | "none" {
-  return Deno.env.get("BRAVE_API_KEY") ? "brave" : "none";
+type SearchCfg = { provider: "serper" | "brave"; key: string };
+
+/** Clé de recherche : d'abord celle enregistrée par l'utilisatrice (Réglages), sinon le secret serveur. */
+async function getSearchCfg(sb: ReturnType<typeof createClient>): Promise<SearchCfg | null> {
+  try {
+    const { data } = await sb.from("user_settings").select("search_provider,search_key").maybeSingle();
+    if (data?.search_key && (data.search_provider === "serper" || data.search_provider === "brave")) {
+      return { provider: data.search_provider, key: data.search_key };
+    }
+  } catch { /* table absente ou illisible : on continue */ }
+  const env = Deno.env.get("BRAVE_API_KEY");
+  return env ? { provider: "brave", key: env } : null;
 }
 
-async function actionAgentSeeds(site: SiteCtx) {
-  const provider = searchProvider();
+async function actionAgentSeeds(site: SiteCtx, cfg: SearchCfg | null) {
   const seeds = (site.competitors ?? []).map((c) => `https://${c}/`).slice(0, 6);
-  return { provider, seeds, queries: provider === "none" ? [] : planQueries(site) };
+  return { provider: cfg?.provider ?? "none", seeds, queries: cfg ? planQueries(site) : [] };
 }
 
-async function actionAgentSearch(query: string) {
-  const key = Deno.env.get("BRAVE_API_KEY");
-  if (!key) throw new Error("Aucun moteur de recherche configuré");
+async function actionAgentSearch(query: string, cfg: SearchCfg | null) {
+  if (!cfg) throw new Error("Aucun moteur de recherche configuré");
   const q = String(query ?? "").slice(0, 300);
-  const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=15&country=fr&search_lang=fr`, {
-    headers: { Accept: "application/json", "X-Subscription-Token": key },
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!res.ok) throw new Error(`Le moteur de recherche a répondu ${res.status}`);
-  const data = await res.json();
-  const results = (data?.web?.results ?? []).map((r: { url: string; title: string; description?: string }) => ({ url: r.url, title: r.title, snippet: r.description ?? "" }));
-  return { results: results.filter((r: { url: string }) => { try { return !isBlockedHost(new URL(r.url).hostname); } catch { return false; } }) };
+  let raw: { url: string; title: string; snippet: string }[] = [];
+  if (cfg.provider === "serper") {
+    const res = await fetch("https://google.serper.dev/search", {
+      method: "POST",
+      headers: { "X-API-KEY": cfg.key, "Content-Type": "application/json" },
+      body: JSON.stringify({ q, gl: "fr", hl: "fr", num: 10 }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.status === 401 || res.status === 403) throw new Error("Clé de recherche refusée : vérifie-la dans Réglages.");
+    if (!res.ok) throw new Error(`Le moteur de recherche a répondu ${res.status}`);
+    const data = await res.json();
+    raw = (data?.organic ?? []).map((r: { link: string; title: string; snippet?: string }) => ({ url: r.link, title: r.title, snippet: r.snippet ?? "" }));
+  } else {
+    const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=15&country=fr&search_lang=fr`, {
+      headers: { Accept: "application/json", "X-Subscription-Token": cfg.key },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.status === 401 || res.status === 403 || res.status === 422) throw new Error("Clé de recherche refusée : vérifie-la dans Réglages.");
+    if (!res.ok) throw new Error(`Le moteur de recherche a répondu ${res.status}`);
+    const data = await res.json();
+    raw = (data?.web?.results ?? []).map((r: { url: string; title: string; description?: string }) => ({ url: r.url, title: r.title, snippet: r.description ?? "" }));
+  }
+  return { results: raw.filter((r) => { try { return !isBlockedHost(new URL(r.url).hostname); } catch { return false; } }) };
 }
 
 async function actionAgentDiscover(url: string, site: SiteCtx) {
@@ -236,8 +259,8 @@ Deno.serve(async (req) => {
       case "broken-links": return json(await actionBrokenLinks(body.url));
       case "find-contacts": return json(await actionContacts(body.domain));
       case "verify-link": return json(await actionVerifyLink(body.url, body.domain));
-      case "agent-seeds": return json(await actionAgentSeeds(body.site));
-      case "agent-search": return json(await actionAgentSearch(body.query));
+      case "agent-seeds": return json(await actionAgentSeeds(body.site, await getSearchCfg(sb)));
+      case "agent-search": return json(await actionAgentSearch(body.query, await getSearchCfg(sb)));
       case "agent-discover": return json(await actionAgentDiscover(body.url, body.site));
       case "agent-qualify": return json(await actionAgentQualify(body.url, body.site));
       default: return json({ error: "Action inconnue" }, 400);

@@ -12,7 +12,7 @@ import { inputCls } from "@/components/ui";
 import type { OppType, Opportunity } from "@/lib/types";
 
 type SiteCtx = { domain: string; name: string | null; niche: string | null; keywords: string[]; competitors: string[] };
-type Plan = { provider: "brave" | "none"; seeds: string[]; queries: string[] };
+type Plan = { provider: "serper" | "brave" | "none"; seeds: string[]; queries: string[] };
 type Discover = { url: string; outbound: { url: string; domain: string; anchor: string }[]; hints: string[] };
 type Search = { results: { url: string; title: string; snippet: string }[] };
 type Qualified =
@@ -52,7 +52,7 @@ export default function AgentPage() {
   const [found, setFound] = useState<Found[]>([]);
   const [summary, setSummary] = useState<{ found: number; contacts: number; drafts: number; scanned: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [provider, setProvider] = useState<"brave" | "none" | null>(null);
+  const [provider, setProvider] = useState<"serper" | "brave" | "none" | null>(null);
   const stop = useRef(false);
 
   useEffect(() => {
@@ -167,7 +167,7 @@ export default function AgentPage() {
       }
 
       // 2) Recherche web (si un moteur est configuré)
-      if (plan.provider === "brave" && plan.queries.length && !stop.current) {
+      if (plan.provider !== "none" && plan.queries.length && !stop.current) {
         say(`Je lance ${plan.queries.length} recherches web ciblées…`);
         await pool(plan.queries, 2, async (q) => {
           if (stop.current) return;
@@ -280,7 +280,7 @@ export default function AgentPage() {
           {running ? (
             <Button variant="secondary" onClick={() => (stop.current = true)}>Arrêter</Button>
           ) : (
-            <Button onClick={run} disabled={!hasCompetitors && provider !== "brave"}>Lancer la recherche</Button>
+            <Button onClick={run} disabled={!hasCompetitors && (!provider || provider === "none")}>Lancer la recherche</Button>
           )}
           <span className="text-xs text-zinc-500">Durée : 1 à 3 minutes. Aucun email n&apos;est envoyé sans toi.</span>
         </div>
