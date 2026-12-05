@@ -158,7 +158,7 @@ async function actionVerifyLink(url: string, domain: string) {
 
 // ---------- Agent de prospection ----------
 
-type SearchCfg = { provider: "serper" | "brave"; key: string };
+type SearchCfg = { provider: "serper" | "brave" | "ddg"; key: string };
 
 /** Clé de recherche : d'abord celle enregistrée par l'utilisatrice (Réglages), sinon le secret serveur. */
 async function getSearchCfg(sb: ReturnType<typeof createClient>): Promise<SearchCfg | null> {
@@ -169,19 +169,55 @@ async function getSearchCfg(sb: ReturnType<typeof createClient>): Promise<Search
     }
   } catch { /* table absente ou illisible : on continue */ }
   const env = Deno.env.get("BRAVE_API_KEY");
-  return env ? { provider: "brave", key: env } : null;
+  // Sans clé : recherche gratuite expérimentale (DuckDuckGo), best-effort.
+  return env ? { provider: "brave", key: env } : { provider: "ddg", key: "" };
+}
+
+function decodeDdgHref(href: string): string | null {
+  try {
+    const u = new URL(href.startsWith("//") ? "https:" + href : href, "https://duckduckgo.com");
+    const real = u.searchParams.get("uddg");
+    const out = real ?? (u.hostname.endsWith("duckduckgo.com") ? null : u.toString());
+    return out && /^https?:\/\//i.test(out) ? out : null;
+  } catch { return null; }
+}
+
+async function searchDdg(q: string) {
+  const res = await fetch("https://html.duckduckgo.com/html/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+      "Accept-Language": "fr-FR,fr;q=0.9",
+    },
+    body: new URLSearchParams({ q, kl: "fr-fr" }).toString(),
+    signal: AbortSignal.timeout(10000),
+  });
+  const html = await res.text();
+  if (res.status === 202 || /anomaly|challenge-form|unusual traffic/i.test(html) && !/result__a/.test(html)) {
+    throw new Error("La recherche gratuite est bloquée pour l'instant. Ajoute une clé de recherche dans Réglages (2 minutes).");
+  }
+  const out: { url: string; title: string; snippet: string }[] = [];
+  for (const m of html.matchAll(/<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const url = decodeDdgHref(m[1].replace(/&amp;/g, "&"));
+    if (url) out.push({ url, title: stripHtml(m[2]), snippet: "" });
+    if (out.length >= 15) break;
+  }
+  return out;
 }
 
 async function actionAgentSeeds(site: SiteCtx, cfg: SearchCfg | null) {
   const seeds = (site.competitors ?? []).map((c) => `https://${c}/`).slice(0, 6);
-  return { provider: cfg?.provider ?? "none", seeds, queries: cfg ? planQueries(site) : [] };
+  return { provider: cfg?.provider ?? "none", seeds, queries: cfg ? planQueries(site).slice(0, cfg.provider === "ddg" ? 8 : 12) : [] };
 }
 
 async function actionAgentSearch(query: string, cfg: SearchCfg | null) {
   if (!cfg) throw new Error("Aucun moteur de recherche configuré");
   const q = String(query ?? "").slice(0, 300);
   let raw: { url: string; title: string; snippet: string }[] = [];
-  if (cfg.provider === "serper") {
+  if (cfg.provider === "ddg") {
+    raw = await searchDdg(q);
+  } else if (cfg.provider === "serper") {
     const res = await fetch("https://google.serper.dev/search", {
       method: "POST",
       headers: { "X-API-KEY": cfg.key, "Content-Type": "application/json" },

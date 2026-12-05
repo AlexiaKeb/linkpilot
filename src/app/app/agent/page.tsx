@@ -12,7 +12,7 @@ import { inputCls } from "@/components/ui";
 import type { OppType, Opportunity } from "@/lib/types";
 
 type SiteCtx = { domain: string; name: string | null; niche: string | null; keywords: string[]; competitors: string[] };
-type Plan = { provider: "serper" | "brave" | "none"; seeds: string[]; queries: string[] };
+type Plan = { provider: "serper" | "brave" | "ddg" | "none"; seeds: string[]; queries: string[] };
 type Discover = { url: string; outbound: { url: string; domain: string; anchor: string }[]; hints: string[] };
 type Search = { results: { url: string; title: string; snippet: string }[] };
 type Qualified =
@@ -22,7 +22,7 @@ type Qualified =
 type LogLine = { text: string; kind: "step" | "ok" | "warn" };
 type Found = { type: OppType; url: string; title: string; score: number; reason: string };
 
-const MAX_QUALIFY = 24;
+const MAX_QUALIFY = 36;
 
 async function pool<T>(items: T[], size: number, fn: (x: T) => Promise<void>) {
   let i = 0;
@@ -52,7 +52,7 @@ export default function AgentPage() {
   const [found, setFound] = useState<Found[]>([]);
   const [summary, setSummary] = useState<{ found: number; contacts: number; drafts: number; scanned: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [provider, setProvider] = useState<"serper" | "brave" | "none" | null>(null);
+  const [provider, setProvider] = useState<"serper" | "brave" | "ddg" | "none" | null>(null);
   const stop = useRef(false);
 
   useEffect(() => {
@@ -168,14 +168,18 @@ export default function AgentPage() {
 
       // 2) Recherche web (si un moteur est configuré)
       if (plan.provider !== "none" && plan.queries.length && !stop.current) {
-        say(`Je lance ${plan.queries.length} recherches web ciblées…`);
-        await pool(plan.queries, 2, async (q) => {
+        say(plan.provider === "ddg" ? `Je lance ${plan.queries.length} recherches web gratuites (mode expérimental)…` : `Je lance ${plan.queries.length} recherches web ciblées…`);
+        let blocked = false;
+        await pool(plan.queries, plan.provider === "ddg" ? 1 : 2, async (q) => {
+          if (blocked) return;
           if (stop.current) return;
           try {
             const r = await callTool<Search>("agent-search", { query: q });
             r.results.forEach((x) => addCand(x.url, 4));
           } catch (e) {
-            say(`Recherche « ${q.slice(0, 40)} » : ${(e as Error).message}`, "warn");
+            const m = (e as Error).message;
+            if (plan.provider === "ddg" && /bloquée/.test(m)) blocked = true;
+            say(blocked ? m : `Recherche « ${q.slice(0, 40)} » : ${m}`, "warn");
           }
         });
         say(`${cand.size} candidats au total après recherche.`, "ok");
@@ -284,6 +288,27 @@ export default function AgentPage() {
           )}
           <span className="text-xs text-zinc-500">Durée : 1 à 3 minutes. Aucun email n&apos;est envoyé sans toi.</span>
         </div>
+        {provider && provider !== "serper" && provider !== "brave" && (
+          <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-400">
+            Recherche web gratuite expérimentale (peu fiable, parfois bloquée). Pour trouver bien plus de sites, <Link href="/app/settings/" className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">ajoute une clé de recherche</Link>.
+          </p>
+        )}
+        {!running && (
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                localStorage.removeItem(seenKey);
+              } catch {
+                /* stockage indisponible */
+              }
+              setLog([{ text: "Mémoire effacée : l'agent réanalysera tous les sites.", kind: "ok" }]);
+            }}
+            className="mt-2 text-xs text-zinc-500 underline hover:text-zinc-700"
+          >
+            Oublier les sites déjà analysés
+          </button>
+        )}
       </Card>
 
       {error && (
